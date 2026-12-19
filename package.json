@@ -1,0 +1,13 @@
+{
+  "name": "verify-usdc-on-base",
+  "version": "0.1.0",
+  "description": "Check that a USDC payment on Base really happened before you ship the order: a do-it-yourself viem version and a hosted-API example.",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test diy/check-usdc.test.mjs"
+  },
+  "dependencies": {
+    "viem": "^2.58.14"
+  }
+}
