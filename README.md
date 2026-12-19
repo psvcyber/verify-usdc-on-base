@@ -12,12 +12,14 @@ SATFINAL to use it.
 
 | Path | What it is |
 | --- | --- |
-| `diy/check-usdc.mjs` | About 40 lines. Uses [viem](https://viem.sh) and any Base RPC. Free. |
-| `diy/check-usdc.test.mjs` | 12 tests against a mock JSON-RPC server. Run with `npm test`. |
+| `diy/check-usdc.mjs` | A short file. Uses [viem](https://viem.sh) and any Base RPC. Free. |
+| `diy/check-usdc.test.mjs` | 14 tests against a mock JSON-RPC server. Run with `npm test`. |
 | `satfinal/verify.mjs` | The same question asked of the hosted API. Needs a prepaid key. |
 
-The tests use a mock RPC. I have **not** run the code against live mainnet in this repo,
-so try it on a real payment of your own before you rely on it.
+The tests use a mock RPC. I also ran it by hand against one real Base USDC payment
+(0.005 USDC, sent through a batching contract): it answered `eligible` for the exact
+amount and `reject` for a wrong amount. That is a single payment, not a proof, so try it
+on one of your own before you rely on it.
 
 ## Quick start (free)
 
@@ -33,6 +35,7 @@ provider URL.
 
 ## What it checks
 
+0. **The input is well-formed.** The hash usually comes from a customer. A malformed hash, address or amount throws a `TypeError` before any RPC call. The amount must be a decimal string with at most 6 decimals, because `parseUnits` would otherwise round `"1.0000004"` to `1.000000` without telling you.
 1. **A receipt exists.** No receipt yet means `hold`, not `reject`.
 2. **The transaction did not revert.** Reverted transactions still have receipts.
 3. **The block is finalized.** Counting confirmations is not the same thing. See "Finality".

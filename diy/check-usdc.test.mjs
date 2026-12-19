@@ -12,9 +12,10 @@ const pad = (a) => '0x' + '0'.repeat(24) + a.slice(2);
 const log = (addr, to, amt, idx) => ({ address: addr, topics: [TOPIC, pad(PAYER), pad(to)], data: '0x' + amt.toString(16).padStart(64, '0'), blockNumber: '0x64', transactionHash: TX, transactionIndex: '0x0', blockHash: BH, logIndex: '0x' + idx.toString(16), removed: false });
 const blk = (number, hash) => ({ number, hash, parentHash: '0x' + '00'.repeat(32), nonce: '0x0000000000000000', sha3Uncles: '0x' + '00'.repeat(32), logsBloom: '0x' + '00'.repeat(256), transactionsRoot: '0x' + '00'.repeat(32), stateRoot: '0x' + '00'.repeat(32), receiptsRoot: '0x' + '00'.repeat(32), miner: MERCHANT, difficulty: '0x0', totalDifficulty: '0x0', extraData: '0x', size: '0x1', gasLimit: '0x1c9c380', gasUsed: '0x0', timestamp: '0x6000', transactions: [], uncles: [] });
 
-let st;
+let st, rpcCalls = 0;
 const server = http.createServer((req, res) => {
   let b = ''; req.on('data', (d) => (b += d)); req.on('end', () => {
+    rpcCalls++;
     if (st.down) { res.statusCode = 503; return res.end('down'); }
     const q = JSON.parse(b), one = (x) => {
       let result;
@@ -44,3 +45,21 @@ test('look-alike token emitting a Transfer -> reject', async () => { fresh({ log
 test('two identical matching transfers are ambiguous -> reject', async () => { fresh({ logs: [log(USDC, MERCHANT, 1250000n, 0), log(USDC, MERCHANT, 1250000n, 1)] }); assert.equal((await run()).action, 'reject'); });
 test('extra unrelated transfers do not break an exact match', async () => { fresh({ logs: [log(USDC, OTHER, 5n, 0), log(USDC, MERCHANT, 1250000n, 1)] }); assert.equal((await run()).action, 'eligible'); });
 test('RPC outage throws; it is not turned into a payment verdict', async () => { fresh({ down: true }); await assert.rejects(run()); });
+
+test('malformed input throws TypeError and makes no RPC call', async () => {
+  fresh();
+  const bad = [
+    { hash: '$h = (Get-Clipboard).Trim()' }, { hash: '0x123' }, { hash: '0x' + 'ab'.repeat(31) }, { hash: undefined }, { hash: 12345 },
+    { to: '0x123' }, { to: undefined }, { to: 'vitalik.eth' },
+    { amount: '1.0000004' }, { amount: '0' }, { amount: '0.000000' }, { amount: '-1' }, { amount: '1e6' }, { amount: ' 1.25' }, { amount: '1.' }, { amount: '.5' }, { amount: 1.25 }, { amount: undefined },
+  ];
+  rpcCalls = 0;
+  for (const o of bad) await assert.rejects(run(o), { name: 'TypeError', message: /^(hash|to|amount) must be/ }, JSON.stringify(o));
+  assert.equal(rpcCalls, 0, 'nothing may reach the RPC for bad input');
+});
+test('upper/lower-case hash and boundary amounts are accepted', async () => {
+  fresh({ logs: [log(USDC, MERCHANT, 1n, 0)] });
+  assert.equal((await run({ hash: TX.toUpperCase().replace('0X', '0x'), amount: '0.000001' })).action, 'eligible');
+  fresh({ logs: [log(USDC, MERCHANT, 5000000n, 0)] });
+  assert.equal((await run({ amount: '5' })).action, 'eligible');
+});

@@ -1,7 +1,7 @@
 // Check that a Base USDC payment really happened, using only a public RPC and viem.
-// Returns { action, reason }. It never "releases" anything: tying the payment to YOUR order
+// Returns { action, reason }, or throws TypeError on malformed input. It never "releases" anything: tying the payment to YOUR order
 // and refusing a hash you have already used is your job (see README, "Replay").
-import { createPublicClient, http, parseAbi, parseEventLogs, parseUnits, getAddress } from 'viem';
+import { createPublicClient, http, parseAbi, parseEventLogs, parseUnits, getAddress, isHash, isAddress } from 'viem';
 import { base } from 'viem/chains';
 
 // Native USDC on Base (Circle). A look-alike token can emit a Transfer event too, so check the address.
@@ -12,6 +12,13 @@ const hold = (reason) => ({ action: 'hold', reason });
 export const defaultClient = () => createPublicClient({ chain: base, transport: http() });
 
 export async function checkUsdcPayment(client, { hash, to, amount }) {
+  // 0. The hash usually comes from a customer: reject junk before any RPC call. Amount is a decimal string
+  //    with at most 6 decimals, because parseUnits would silently round "1.0000004" to 1.000000.
+  if (!isHash(hash)) throw new TypeError('hash must be a 0x-prefixed 32-byte transaction hash');
+  if (!isAddress(to, { strict: false })) throw new TypeError('to must be a 0x-prefixed 20-byte address');
+  if (typeof amount !== 'string' || !/^(0|[1-9]\d*)(\.\d{1,6})?$/.test(amount) || parseUnits(amount, 6) === 0n)
+    throw new TypeError('amount must be a positive decimal string with at most 6 decimals, like "1.25"');
+
   // 1. The transaction must have a receipt.
   let receipt;
   try {
